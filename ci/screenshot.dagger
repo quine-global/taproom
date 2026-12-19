@@ -11,6 +11,7 @@ flutter=3.50.3
 web=$(
   container --platform linux/amd64 |
   from debian:stable-slim |
+  with-env-variable DEBIAN_FRONTEND noninteractive |
   with-exec -- sh -c 'apt-get update -qq && apt-get install -qq -y --no-install-recommends ca-certificates curl git xz-utils >/dev/null' |
   with-exec -- sh -c "curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$flutter-stable.tar.xz | tar -xJ -C /opt && git config --global --add safe.directory /opt/flutter" |
   with-env-variable PATH /opt/flutter/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin |
