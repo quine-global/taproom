@@ -54,7 +54,13 @@ jobs:
           fi
           cp build/screenshot.png "shots/$GITHUB_SHA.png"
           git -C shots add "$GITHUB_SHA.png"
-          git -C shots commit -q -m "Screenshot of $GITHUB_SHA"
+          # A re-run of a commit can take the very same screenshot: then
+          # there's nothing to commit or push, only the summary to write.
+          if git -C shots diff --cached --quiet; then
+            echo "The screenshot of $GITHUB_SHA is already on the branch."
+          else
+            git -C shots commit -q -m "Screenshot of $GITHUB_SHA"
+          fi
           # Runs on other branches may push at the same time: retry on top.
           for try in 1 2 3 4 5; do
             git -C shots push -q origin HEAD:refs/heads/screenshots && break
