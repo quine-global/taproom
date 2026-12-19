@@ -23,7 +23,8 @@ jobs:
       - name: Install Dagger
         run: |
           curl -fsSL https://dl.dagger.io/dagger/install.sh |
-            BIN_DIR=/usr/local/bin DAGGER_VERSION=0.20.6 sudo -E sh
+            sudo env BIN_DIR=/usr/local/bin DAGGER_VERSION=0.20.6 sh
+          dagger version
 
       - name: Build, launch and take a screenshot
         run: dagger ci/screenshot.dagger
