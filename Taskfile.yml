@@ -2,7 +2,7 @@
 version: '3'
 
 vars:
-  APP: build/macos/Build/Products/Release/taproom.app
+  APP: build/macos/Build/Products/Release/Homebrew Explorer.app
 
 tasks:
   default:
@@ -68,8 +68,8 @@ tasks:
     desc: Copy the release build to /Applications
     deps: [build]
     cmds:
-      - rm -rf /Applications/Taproom.app
-      - cp -R "{{.APP}}" /Applications/Taproom.app
+      - rm -rf "/Applications/Homebrew Explorer.app" /Applications/Taproom.app
+      - cp -R "{{.APP}}" "/Applications/Homebrew Explorer.app"
 
   doctor:
     desc: Check the Flutter/Xcode toolchain

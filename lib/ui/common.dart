@@ -23,7 +23,15 @@ class AppScope extends InheritedNotifier<AppState> {
 
 /// Runs [task] in a dialog showing its live output, then refreshes the app
 /// state. Returns whether the command succeeded.
-Future<bool> runTask(BuildContext context, BrewTask task) async {
+///
+/// If Homebrew refused because a tap isn't trusted, asks whether to trust
+/// it (or just the package) and, if so, runs [task] again. A package can
+/// need several (its dependencies' taps), so this repeats a few times.
+Future<bool> runTask(
+  BuildContext context,
+  BrewTask task, {
+  int trustRetries = 3,
+}) async {
   final state = AppScope.read(context);
   await showDialog<void>(
     context: context,
@@ -32,7 +40,58 @@ Future<bool> runTask(BuildContext context, BrewTask task) async {
   );
   // Not awaited: the lists update in place once brew answers.
   state.refresh();
-  return task.succeeded;
+  if (task.succeeded || trustRetries == 0 || !context.mounted) {
+    return task.succeeded;
+  }
+  final refusal = UntrustedRefusal.find(task.output);
+  if (refusal == null || !await trustFor(context, refusal)) return false;
+  if (!context.mounted) return false;
+  return runTask(context, task.again(), trustRetries: trustRetries - 1);
+}
+
+/// Asks whether to trust what [refusal] names, or its whole tap, and runs
+/// `brew trust` for the choice. Returns whether something was trusted.
+Future<bool> trustFor(BuildContext context, UntrustedRefusal refusal) async {
+  final kind = refusal.kind.name;
+  final choice = await showDialog<(String, TrustKind)>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Trust ${refusal.tap}?'),
+      content: SizedBox(
+        width: 480,
+        child: Text(
+          '${refusal.tap} isn\'t trusted, so Homebrew won\'t load the '
+          '$kind ${refusal.name} from it.\n\n'
+          'Trusting lets Homebrew run code from the tap on this Mac, so '
+          'only trust taps you know. Trusting the $kind covers only it; '
+          'trusting the tap covers everything in it, now and later.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        OutlinedButton(
+          onPressed: () =>
+              Navigator.pop(context, (refusal.tap, TrustKind.tap)),
+          child: const Text('Trust the tap'),
+        ),
+        FilledButton(
+          onPressed: () =>
+              Navigator.pop(context, (refusal.name, refusal.kind)),
+          child: Text('Trust this $kind'),
+        ),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return false;
+  final brew = AppScope.read(context).brew;
+  return runTask(
+    context,
+    brew.trust(choice.$1, choice.$2),
+    trustRetries: 0,
+  );
 }
 
 Future<bool> confirm(
@@ -116,23 +175,43 @@ class PageHeader extends StatelessWidget {
   }
 }
 
+/// Shows an error. When it's Homebrew refusing an untrusted tap, it also
+/// offers to trust it, then calls [onTrusted].
 class ErrorBanner extends StatelessWidget {
-  const ErrorBanner(this.error, {super.key});
+  const ErrorBanner(this.error, {super.key, this.onTrusted});
 
   final Object error;
+  final VoidCallback? onTrusted;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final refusal = UntrustedRefusal.find('$error');
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: scheme.errorContainer,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: SelectableText(
-        '$error',
-        style: TextStyle(color: scheme.onErrorContainer),
+      child: Row(
+        children: [
+          Expanded(
+            child: SelectableText(
+              '$error',
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+          if (refusal != null) ...[
+            const SizedBox(width: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.verified_user_outlined),
+              label: const Text('Trust…'),
+              onPressed: () async {
+                if (await trustFor(context, refusal)) onTrusted?.call();
+              },
+            ),
+          ],
+        ],
       ),
     );
   }

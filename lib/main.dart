@@ -20,16 +20,16 @@ void main() {
     );
     state.refresh();
   }
-  runApp(TaproomApp(state: state));
+  runApp(HomebrewExplorerApp(state: state));
 }
 
 /// Writes a SUDO_ASKPASS helper that asks for the password with a native
 /// dialog, for casks whose installers need sudo. Returns null if it can't.
 String? _writeAskpass() {
   try {
-    final f = File('${Directory.systemTemp.path}/taproom-askpass.sh');
+    final f = File('${Directory.systemTemp.path}/homebrew-explorer-askpass.sh');
     f.writeAsStringSync('''#!/bin/sh
-exec /usr/bin/osascript -e 'text returned of (display dialog "Homebrew needs your password to continue." default answer "" with hidden answer with title "Taproom" with icon caution)'
+exec /usr/bin/osascript -e 'text returned of (display dialog "Homebrew needs your password to continue." default answer "" with hidden answer with title "Homebrew Explorer" with icon caution)'
 ''');
     Process.runSync('chmod', ['700', f.path]);
     return f.path;
@@ -38,8 +38,8 @@ exec /usr/bin/osascript -e 'text returned of (display dialog "Homebrew needs you
   }
 }
 
-class TaproomApp extends StatelessWidget {
-  const TaproomApp({super.key, required this.state});
+class HomebrewExplorerApp extends StatelessWidget {
+  const HomebrewExplorerApp({super.key, required this.state});
 
   /// Null when Homebrew isn't installed.
   final AppState? state;
@@ -53,7 +53,7 @@ class TaproomApp extends StatelessWidget {
       ),
     );
     final app = MaterialApp(
-      title: 'Taproom',
+      title: 'Homebrew Explorer',
       debugShowCheckedModeBanner: false,
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),

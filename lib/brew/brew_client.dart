@@ -122,6 +122,17 @@ class BrewClient {
         .toList();
   }
 
+  /// The formulae, casks and commands trusted on their own. Empty on a
+  /// Homebrew without `brew trust`, where everything is trusted anyway.
+  Future<TrustList> trustList() async {
+    final out = await _run(['trust', '--json=v1'], allowFailure: true);
+    try {
+      return TrustList.fromJson(jsonDecode(out) as Map<String, dynamic>);
+    } on FormatException {
+      return TrustList.empty;
+    }
+  }
+
   Future<Package?> info(String name, PackageKind kind) async {
     final list = Package.listFromInfoJson(
       await _runJson(['info', '--json=v2', kind.flag, name]),
@@ -185,6 +196,14 @@ class BrewClient {
 
   BrewTask removeTap(String name) => task('Untap $name', ['untap', name]);
 
+  /// Lets Homebrew load [name]: a whole tap (`user/tap`, including what it
+  /// adds later) or one formula, cask or command (`user/tap/name`).
+  BrewTask trust(String name, TrustKind kind) =>
+      task('Trust $name', ['trust', kind.flag, name]);
+
+  BrewTask untrust(String name, TrustKind kind) =>
+      task('Stop trusting $name', ['untrust', kind.flag, name]);
+
   BrewTask task(String title, List<String> args) => BrewTask._(
     title: title,
     args: args,
@@ -205,6 +224,12 @@ class BrewTask extends ChangeNotifier {
   int? exitCode;
   Process? _process;
   bool _started = false;
+
+  /// The same command, not yet run, to try again (say, after trusting
+  /// what it needed).
+  BrewTask again() => BrewTask._(title: title, args: args, start: start);
+
+  String get output => lines.join('\n');
 
   bool get running => _started && exitCode == null;
   bool get succeeded => exitCode == 0;

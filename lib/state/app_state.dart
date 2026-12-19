@@ -13,6 +13,7 @@ class AppState extends ChangeNotifier {
   List<Package> installed = const [];
   List<OutdatedEntry> outdated = const [];
   List<Tap> taps = const [];
+  TrustList trust = TrustList.empty;
 
   /// Also report casks that update themselves or have version :latest.
   bool greedy = false;
@@ -28,10 +29,12 @@ class AppState extends ChangeNotifier {
         brew.installed(),
         brew.outdated(greedy: greedy),
         brew.taps(),
+        brew.trustList(),
       ]);
       installed = results[0] as List<Package>;
       outdated = results[1] as List<OutdatedEntry>;
       taps = results[2] as List<Tap>;
+      trust = results[3] as TrustList;
     } catch (e) {
       error = e;
     } finally {
@@ -43,6 +46,16 @@ class AppState extends ChangeNotifier {
   Future<void> setGreedy(bool value) async {
     greedy = value;
     await refresh();
+  }
+
+  Tap? tap(String name) => taps.where((t) => t.name == name).firstOrNull;
+
+  /// Whether Homebrew may load [p]: it's from an official or trusted tap,
+  /// or trusted on its own. A tap we don't know of counts as trusted, so
+  /// nothing is flagged on a guess.
+  bool isTrusted(Package p) {
+    final t = p.tap == null ? null : tap(p.tap!);
+    return t == null || t.trusted || trust.contains(p.fullName, p.kind);
   }
 
   Package? installedPackage(String name, PackageKind kind) {
