@@ -142,6 +142,24 @@ void main() {
       'a/b',
       'https://x/y.git',
     ]);
+    expect(brew.trust('a/b', TrustKind.tap).args, ['trust', '--tap', 'a/b']);
+    expect(brew.untrust('a/b/c', TrustKind.cask).args, [
+      'untrust',
+      '--cask',
+      'a/b/c',
+    ]);
+  });
+
+  test('a Homebrew without brew trust trusts everything', () async {
+    final runner = FakeRunner(
+      (_) => result('', exitCode: 1, stderr: 'Error: Unknown command: trust'),
+    );
+    final brew = BrewClient(brewPath: '/b/brew', runner: runner.call);
+
+    final t = await brew.trustList();
+
+    expect(runner.calls.single.$1, ['trust', '--json=v1']);
+    expect(t.casks, isEmpty);
   });
 
   // Read-only checks against the real Homebrew on this machine, to catch
@@ -161,6 +179,11 @@ void main() {
       expect(taps.map((t) => t.name), contains('homebrew/core'));
       final core = taps.firstWhere((t) => t.name == 'homebrew/core');
       expect(core.formulaNames, contains('jq'));
+    }, skip: brew == null ? 'Homebrew not installed' : false);
+
+    test('lists what is trusted', () async {
+      final t = await brew!.trustList();
+      expect(t, isA<TrustList>());
     }, skip: brew == null ? 'Homebrew not installed' : false);
 
     test('searches', () async {

@@ -59,7 +59,16 @@ class _PackageDetailsDialogState extends State<PackageDetailsDialog> {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            if (snap.hasError) return ErrorBanner(snap.error!);
+            if (snap.hasError) {
+              // Homebrew won't even describe a package from an untrusted
+              // tap; the banner offers to trust it.
+              return ErrorBanner(
+                snap.error!,
+                onTrusted: () {
+                  if (mounted) setState(_load);
+                },
+              );
+            }
             final p = snap.data;
             if (p == null) return Text('No information for ${widget.name}.');
             return _Details(package: p);
@@ -82,9 +91,35 @@ class _PackageDetailsDialogState extends State<PackageDetailsDialog> {
   }
 
   List<Widget> _actions(Package p) {
-    final brew = AppScope.read(context).brew;
+    final state = AppScope.read(context);
+    final brew = state.brew;
+    final trustKind = TrustKind.of(p.kind);
+    final trust = [
+      if (p.tap != null && !state.isTrusted(p))
+        OutlinedButton.icon(
+          icon: const Icon(Icons.verified_user_outlined),
+          label: const Text('Trust'),
+          onPressed: () => _act(
+            () => trustFor(
+              context,
+              UntrustedRefusal(trustKind, p.fullName, p.tap!),
+            ),
+          ),
+        )
+      // Trusted on its own, from a tap that isn't.
+      else if (p.tap != null &&
+          state.trust.contains(p.fullName, p.kind) &&
+          !(state.tap(p.tap!)?.trusted ?? true))
+        OutlinedButton(
+          onPressed: () => _act(
+            () => runTask(context, brew.untrust(p.fullName, trustKind)),
+          ),
+          child: const Text('Stop trusting'),
+        ),
+    ];
     if (!p.isInstalled) {
       return [
+        ...trust,
         FilledButton.icon(
           icon: const Icon(Icons.download),
           label: const Text('Install'),
@@ -94,6 +129,7 @@ class _PackageDetailsDialogState extends State<PackageDetailsDialog> {
       ];
     }
     return [
+      ...trust,
       if (p.outdated && !p.pinned)
         FilledButton.icon(
           icon: const Icon(Icons.upgrade),
@@ -173,6 +209,8 @@ class _Details extends StatelessWidget {
               if (p.pinned) const Tag('pinned'),
               if (p.deprecated)
                 Tag('deprecated', color: theme.colorScheme.error),
+              if (!AppScope.of(context).isTrusted(p))
+                Tag('not trusted', color: theme.colorScheme.error),
             ],
           ),
           if (p.displayName != null) Text(p.fullName, style: muted),

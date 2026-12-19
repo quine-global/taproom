@@ -116,4 +116,45 @@ void main() {
     expect(t.branch, 'main');
     expect(t.lastCommit, '2 days ago');
   });
+
+  group('trust', () {
+    test('a tap is trusted when brew says so, or is official or older', () {
+      Tap tap(Map<String, dynamic> extra) =>
+          Tap.fromJson({'name': 'quine-global/tap', ...extra});
+      expect(tap({'trusted': false}).trusted, isFalse);
+      expect(tap({'trusted': true}).trusted, isTrue);
+      // A Homebrew without `brew trust` has no field: everything loads.
+      expect(tap({}).trusted, isTrue);
+      expect(tap({'official': true, 'trusted': false}).trusted, isTrue);
+    });
+
+    test('parses brew trust --json=v1', () {
+      final t = TrustList.fromJson({
+        'taps': ['quine-global/tap'],
+        'formulae': ['hudochenkov/sshpass/sshpass'],
+        'casks': ['go-task/tap/go-task'],
+        'commands': [],
+      });
+      expect(t.contains('go-task/tap/go-task', PackageKind.cask), isTrue);
+      expect(t.contains('go-task/tap/go-task', PackageKind.formula), isFalse);
+      expect(
+        t.contains('hudochenkov/sshpass/sshpass', PackageKind.formula),
+        isTrue,
+      );
+    });
+
+    test("finds Homebrew's refusal in its output", () {
+      final r = UntrustedRefusal.find(
+        '==> Fetching downloads\n'
+        'Error: Refusing to load cask quine-global/tap/pippin from untrusted '
+        'tap quine-global/tap.\n'
+        'Run `brew trust --cask quine-global/tap/pippin` or '
+        '`brew trust quine-global/tap` to trust it.',
+      )!;
+      expect(r.kind, TrustKind.cask);
+      expect(r.name, 'quine-global/tap/pippin');
+      expect(r.tap, 'quine-global/tap');
+      expect(UntrustedRefusal.find('Error: No available formula'), isNull);
+    });
+  });
 }

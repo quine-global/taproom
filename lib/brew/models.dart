@@ -116,6 +116,7 @@ class Tap {
     this.remote,
     this.official = false,
     this.cloned = false,
+    this.trusted = true,
     this.branch,
     this.lastCommit,
     this.formulaNames = const [],
@@ -132,6 +133,12 @@ class Tap {
   /// false for them even though they're always available.
   final bool cloned;
 
+  /// Whether Homebrew may load this tap's formulae, casks and commands
+  /// without trusting each one (`brew trust --tap`). Official taps always
+  /// may; so does every tap on a Homebrew too old to have `brew trust`,
+  /// whose `tap-info` has no `trusted` field.
+  final bool trusted;
+
   /// Git details; only present for cloned taps.
   final String? branch;
   final String? lastCommit;
@@ -146,6 +153,7 @@ class Tap {
     remote: j['remote'] as String?,
     official: j['official'] == true,
     cloned: j['installed'] == true,
+    trusted: j['official'] == true || j['trusted'] != false,
     branch: j['branch'] as String?,
     lastCommit: j['last_commit'] as String?,
     formulaNames: (j['formula_names'] as List? ?? const []).cast<String>(),
@@ -192,4 +200,71 @@ class SearchResult {
 
   final String name;
   final PackageKind kind;
+}
+
+/// What can be trusted on its own with `brew trust`.
+enum TrustKind {
+  tap,
+  formula,
+  cask,
+  command;
+
+  String get flag => '--$name';
+
+  static TrustKind of(PackageKind kind) =>
+      kind == PackageKind.formula ? formula : cask;
+}
+
+/// The single formulae, casks and commands trusted on their own, as
+/// `brew trust --json=v1` lists them, by full name (`user/tap/name`).
+/// Taps trusted as a whole are on [Tap.trusted] instead.
+class TrustList {
+  const TrustList({
+    this.formulae = const {},
+    this.casks = const {},
+    this.commands = const {},
+  });
+
+  static const empty = TrustList();
+
+  final Set<String> formulae;
+  final Set<String> casks;
+  final Set<String> commands;
+
+  factory TrustList.fromJson(Map<String, dynamic> j) {
+    Set<String> set(String key) =>
+        (j[key] as List? ?? const []).cast<String>().toSet();
+    return TrustList(
+      formulae: set('formulae'),
+      casks: set('casks'),
+      commands: set('commands'),
+    );
+  }
+
+  bool contains(String fullName, PackageKind kind) =>
+      (kind == PackageKind.formula ? formulae : casks).contains(fullName);
+}
+
+/// Homebrew's refusal to load something from a tap that isn't trusted:
+/// "Refusing to load cask user/tap/name from untrusted tap user/tap."
+class UntrustedRefusal {
+  const UntrustedRefusal(this.kind, this.name, this.tap);
+
+  final TrustKind kind;
+
+  /// The full name, `user/tap/name`.
+  final String name;
+  final String tap;
+
+  static final _pattern = RegExp(
+    r'Refusing to load (formula|cask|command) (\S+) from untrusted tap '
+    r'(\S+?)\.(?=\s|$)',
+  );
+
+  /// The first refusal in brew's output, if there is one.
+  static UntrustedRefusal? find(String output) {
+    final m = _pattern.firstMatch(output);
+    if (m == null) return null;
+    return UntrustedRefusal(TrustKind.values.byName(m[1]!), m[2]!, m[3]!);
+  }
 }

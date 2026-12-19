@@ -48,6 +48,12 @@ void main() {
             ],
             'casks': [],
           },
+          'trust' => {
+            'taps': [],
+            'formulae': [],
+            'casks': [],
+            'commands': [],
+          },
           'tap-info' => [
             {
               'name': 'homebrew/core',

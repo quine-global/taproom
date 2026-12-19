@@ -52,6 +52,15 @@ class _TapsPageState extends State<TapsPage> {
                         ),
                         title: Text(t.name),
                         subtitle: Text(_counts(t)),
+                        trailing: t.trusted
+                            ? null
+                            : Tooltip(
+                                message: 'Not trusted',
+                                child: Icon(
+                                  Icons.gpp_maybe_outlined,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
                         onTap: () => setState(() => _selected = t.name),
                       ),
                   ],
@@ -80,44 +89,60 @@ class _TapsPageState extends State<TapsPage> {
   Future<void> _addTap(BuildContext context) async {
     final name = TextEditingController();
     final url = TextEditingController();
+    var trust = true;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add tap'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  hintText: 'user/repo',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Add tap'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    hintText: 'user/repo',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: url,
-                decoration: const InputDecoration(
-                  labelText: 'Git URL (optional)',
-                  hintText: 'Defaults to github.com/user/homebrew-repo',
+                const SizedBox(height: 8),
+                TextField(
+                  controller: url,
+                  decoration: const InputDecoration(
+                    labelText: 'Git URL (optional)',
+                    hintText: 'Defaults to github.com/user/homebrew-repo',
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: trust,
+                  onChanged: (v) => setDialogState(() => trust = v ?? false),
+                  title: const Text('Trust this tap'),
+                  subtitle: const Text(
+                    'Homebrew loads nothing from a tap until it\'s trusted. '
+                    'Trusting lets it run the tap\'s code, so only trust '
+                    'taps you know.',
+                  ),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Tap'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Tap'),
-          ),
-        ],
       ),
     );
     final n = name.text.trim();
@@ -125,7 +150,11 @@ class _TapsPageState extends State<TapsPage> {
     name.dispose();
     url.dispose();
     if (ok != true || n.isEmpty || !context.mounted) return;
-    await runTask(context, AppScope.read(context).brew.addTap(n, url: u));
+    final brew = AppScope.read(context).brew;
+    final tapped = await runTask(context, brew.addTap(n, url: u));
+    if (tapped && trust && context.mounted) {
+      await runTask(context, brew.trust(n, TrustKind.tap), trustRetries: 0);
+    }
     if (mounted) setState(() => _selected = n);
   }
 }
@@ -174,6 +203,11 @@ class _TapContentsState extends State<_TapContents> {
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           if (t.official) const Tag('official'),
+                          if (!t.trusted)
+                            Tag(
+                              'not trusted',
+                              color: Theme.of(context).colorScheme.error,
+                            ),
                           if (!t.cloned) Tag('via API', color: muted.color),
                         ],
                       ),
@@ -193,6 +227,10 @@ class _TapContentsState extends State<_TapContents> {
                     ],
                   ),
                 ),
+                if (!t.official) ...[
+                  _TrustButton(tap: t),
+                  const SizedBox(width: 8),
+                ],
                 OutlinedButton.icon(
                   icon: const Icon(Icons.link_off),
                   label: const Text('Untap'),
@@ -247,6 +285,46 @@ class _TapContentsState extends State<_TapContents> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Trusts a tap as a whole, or stops trusting it.
+class _TrustButton extends StatelessWidget {
+  const _TrustButton({required this.tap});
+
+  final Tap tap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tap;
+    return OutlinedButton.icon(
+      icon: Icon(
+        t.trusted ? Icons.remove_moderator_outlined : Icons.verified_user,
+      ),
+      label: Text(t.trusted ? 'Stop trusting' : 'Trust tap'),
+      onPressed: () async {
+        final ok = await confirm(
+          context,
+          title: t.trusted ? 'Stop trusting ${t.name}?' : 'Trust ${t.name}?',
+          message: t.trusted
+              ? 'Homebrew will refuse to load its formulae, casks and '
+                    'commands, except any you trust one by one.'
+              : 'Homebrew may then run code from every formula, cask and '
+                    'command in it, now and later. Only trust taps you '
+                    'know.',
+          action: t.trusted ? 'Stop trusting' : 'Trust',
+        );
+        if (!ok || !context.mounted) return;
+        final brew = AppScope.read(context).brew;
+        await runTask(
+          context,
+          t.trusted
+              ? brew.untrust(t.name, TrustKind.tap)
+              : brew.trust(t.name, TrustKind.tap),
+          trustRetries: 0,
+        );
+      },
     );
   }
 }

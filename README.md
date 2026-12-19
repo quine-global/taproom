@@ -11,6 +11,14 @@ since a sandboxed app can't launch `brew`.
 Casks whose installers need `sudo` prompt for your password via a native
 dialog (a `SUDO_ASKPASS` helper written to the temp dir at launch).
 
+Homebrew loads nothing from a third-party tap until you trust it (`brew
+trust`). The Taps page marks taps that aren't trusted and can trust or stop
+trusting them, and Add tap trusts the new tap unless you untick it. A
+package from an untrusted tap shows "not trusted", with a button to trust
+just that package. When Homebrew refuses an install, upgrade or lookup for
+this reason, the app asks whether to trust the package or its whole tap,
+then tries again.
+
 ## Develop
 
 Tasks are defined in `Taskfile.yml` ([go-task](https://taskfile.dev),
