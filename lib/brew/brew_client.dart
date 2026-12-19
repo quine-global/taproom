@@ -78,8 +78,9 @@ class BrewClient {
   ) => Process.start(exe, args, environment: env);
 
   Map<String, String> _environment({required bool readOnly}) {
-    final inherited = Platform.environment;
-    final brewBin = File(brewPath).parent.path;
+    // No process environment in a browser (the web demo, lib/demo.dart).
+    final inherited = kIsWeb ? const <String, String>{} : Platform.environment;
+    final brewBin = brewPath.substring(0, brewPath.lastIndexOf('/'));
     return {
       ...inherited,
       'PATH':

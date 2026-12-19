@@ -1,0 +1,41 @@
+# Builds the web demo (lib/demo.dart) and takes a screenshot of it in a
+# headless browser, writing build/screenshot.png. Run from the repo root:
+#   dagger ci/screenshot.dagger        (or: task screenshot)
+
+# 1. Build for the web with Flutter's own Linux release (the Flutter
+#    images lag behind, and carry an Android SDK we don't need). The repo
+#    has no web/ platform folder (the app is for macOS), so add one for
+#    the build. --no-web-resources-cdn bundles CanvasKit instead of
+#    loading it from Google's CDN. Flutter's Linux SDK is x86-64 only.
+flutter=3.50.3
+web=$(
+  container --platform linux/amd64 |
+  from debian:stable-slim |
+  with-exec -- sh -c 'apt-get update -qq && apt-get install -qq -y --no-install-recommends ca-certificates curl git xz-utils >/dev/null' |
+  with-exec -- sh -c "curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$flutter-stable.tar.xz | tar -xJ -C /opt && git config --global --add safe.directory /opt/flutter" |
+  with-env-variable PATH /opt/flutter/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin |
+  with-env-variable FLUTTER_SUPPRESS_ANALYTICS true |
+  with-directory /src $(host | directory . --exclude build,.dart_tool,.git) |
+  with-workdir /src |
+  with-exec -- flutter create --platforms=web . |
+  with-exec -- flutter build web --release -t lib/demo.dart --no-web-resources-cdn |
+  directory build/web
+)
+
+# 2. Serve it with busybox httpd and take the screenshot with Chromium's
+#    headless shell, on Alpine. SwiftShader stands in for the GPU that
+#    Flutter's WebGL renderer needs.
+container |
+  from alpine:3.25 |
+  with-exec -- apk add --no-cache busybox-extras chromium-headless-shell |
+  with-new-file /etc/httpd.conf ".wasm:application/wasm
+.mjs:text/javascript
+" |
+  with-directory /www $web |
+  with-exec -- sh -c 'busybox-extras httpd -p 127.0.0.1:8080 -h /www -c /etc/httpd.conf &&
+    chromium-headless-shell --no-sandbox --hide-scrollbars \
+      --use-angle=swiftshader --enable-unsafe-swiftshader \
+      --window-size=1280,800 --virtual-time-budget=20000 \
+      --screenshot=/screenshot.png http://127.0.0.1:8080/' |
+  file /screenshot.png |
+  export build/screenshot.png
