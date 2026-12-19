@@ -29,8 +29,14 @@ jobs:
           echo "$dir" >> "$GITHUB_PATH"
           "$dir/dagger" version
 
+      # The runner kills what a job leaves running, the Dagger engine too,
+      # but Podman still lists it as running and Dagger would try to use
+      # it. So each run starts its own engine and removes it afterwards;
+      # the build cache is in a volume and stays.
       - name: Build, launch and take a screenshot
-        run: dagger ci/screenshot.dagger
+        run: |
+          podman rm -f "dagger-engine-v$DAGGER_VERSION" >/dev/null 2>&1 || true
+          dagger ci/screenshot.dagger
 
       # A job summary can't hold an image itself, only link one, so keep
       # it on a branch of its own (nothing else is ever on it).
@@ -62,3 +68,7 @@ jobs:
             echo
             echo "![Homebrew Explorer web demo]($url)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop the Dagger engine
+        if: always()
+        run: podman rm -f "dagger-engine-v$DAGGER_VERSION" >/dev/null 2>&1 || true
