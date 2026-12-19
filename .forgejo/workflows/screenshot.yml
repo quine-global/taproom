@@ -4,7 +4,6 @@ name: Screenshot
 
 on:
   push:
-    branches-ignore: [screenshots]
   workflow_dispatch:
 
 env:
@@ -38,37 +37,23 @@ jobs:
           podman rm -f "dagger-engine-v$DAGGER_VERSION" >/dev/null 2>&1 || true
           dagger ci/screenshot.dagger
 
-      # A job summary can't hold an image itself, only link one, so keep
-      # it on a branch of its own (nothing else is ever on it).
+      # A job summary can't hold an image itself, only link one, so upload
+      # it to the forge's package registry, as a generic package with one
+      # version per commit: public, like the repository, and outside git.
       - name: Show the screenshot
+        env:
+          TOKEN: ${{ github.token }}
         run: |
           set -eu
-          # The checkout's automatic token may push to this repository (not
-          # from a fork's pull request, but this runs on pushes only).
-          git config user.name 'Forgejo Actions'
-          git config user.email 'actions@forge.in.quineglobal.com'
-          if git fetch -q --depth=1 origin screenshots; then
-            git worktree add -q shots FETCH_HEAD
-          else
-            git worktree add -q --orphan -b screenshots shots
-          fi
-          cp build/screenshot.png "shots/$GITHUB_SHA.png"
-          git -C shots add "$GITHUB_SHA.png"
-          # A re-run of a commit can take the very same screenshot: then
-          # there's nothing to commit or push, only the summary to write.
-          if git -C shots diff --cached --quiet; then
-            echo "The screenshot of $GITHUB_SHA is already on the branch."
-          else
-            git -C shots commit -q -m "Screenshot of $GITHUB_SHA"
-          fi
-          # Runs on other branches may push at the same time: retry on top.
-          for try in 1 2 3 4 5; do
-            git -C shots push -q origin HEAD:refs/heads/screenshots && break
-            [ "$try" = 5 ] && exit 1
-            git -C shots fetch -q --depth=1 origin screenshots
-            git -C shots rebase -q FETCH_HEAD
-          done
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/branch/screenshots/$GITHUB_SHA.png"
+          url="$GITHUB_SERVER_URL/api/packages/$GITHUB_REPOSITORY_OWNER/generic/taproom-screenshots/$GITHUB_SHA/screenshot.png"
+          code=$(curl -sS -o /dev/stderr -w '%{http_code}' \
+            -H "Authorization: token $TOKEN" --upload-file build/screenshot.png "$url")
+          case $code in
+            201) ;;
+            # A re-run of the commit: its screenshot is already there.
+            409) echo "The screenshot of $GITHUB_SHA is already uploaded." ;;
+            *) echo "Upload failed: HTTP $code" >&2; exit 1 ;;
+          esac
           {
             echo "### Homebrew Explorer at ${GITHUB_SHA::7}"
             echo
