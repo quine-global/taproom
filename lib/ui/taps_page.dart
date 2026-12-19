@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../brew/models.dart';
 import 'common.dart';
 import 'package_details.dart';
+import 'tap_tree.dart';
 
 /// Lists taps on the left; the selected tap's formulae and casks on the right.
 class TapsPage extends StatefulWidget {
@@ -45,7 +46,9 @@ class _TapsPageState extends State<TapsPage> {
                 child: ListView(
                   children: [
                     for (final t in taps)
-                      ListTile(
+                      TapContextMenu(
+                        tap: t,
+                        child: ListTile(
                         selected: t.name == selected?.name,
                         leading: Icon(
                           t.official ? Icons.verified : Icons.source,
@@ -62,6 +65,7 @@ class _TapsPageState extends State<TapsPage> {
                                 ),
                               ),
                         onTap: () => setState(() => _selected = t.name),
+                        ),
                       ),
                   ],
                 ),
@@ -303,28 +307,7 @@ class _TrustButton extends StatelessWidget {
         t.trusted ? Icons.remove_moderator_outlined : Icons.verified_user,
       ),
       label: Text(t.trusted ? 'Stop trusting' : 'Trust tap'),
-      onPressed: () async {
-        final ok = await confirm(
-          context,
-          title: t.trusted ? 'Stop trusting ${t.name}?' : 'Trust ${t.name}?',
-          message: t.trusted
-              ? 'Homebrew will refuse to load its formulae, casks and '
-                    'commands, except any you trust one by one.'
-              : 'Homebrew may then run code from every formula, cask and '
-                    'command in it, now and later. Only trust taps you '
-                    'know.',
-          action: t.trusted ? 'Stop trusting' : 'Trust',
-        );
-        if (!ok || !context.mounted) return;
-        final brew = AppScope.read(context).brew;
-        await runTask(
-          context,
-          t.trusted
-              ? brew.untrust(t.name, TrustKind.tap)
-              : brew.trust(t.name, TrustKind.tap),
-          trustRetries: 0,
-        );
-      },
+      onPressed: () => toggleTapTrust(context, t),
     );
   }
 }

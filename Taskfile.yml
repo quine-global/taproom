@@ -3,6 +3,10 @@ version: '3'
 
 vars:
   APP: build/macos/Build/Products/Release/Homebrew Explorer.app
+  # Flutter and Dart from your PATH, or else from the flake's dev shell
+  # (flake.nix), so no Flutter install is needed, only Nix.
+  NIX:
+    sh: command -v flutter >/dev/null || echo "nix develop -c"
 
 tasks:
   default:
@@ -14,35 +18,35 @@ tasks:
     desc: Fetch Dart/Flutter packages
     sources: [pubspec.yaml, pubspec.lock]
     cmds:
-      - flutter pub get
+      - '{{.NIX}} flutter pub get'
 
   run:
     desc: Run the app in debug mode (needs full Xcode)
     deps: [deps]
     cmds:
-      - flutter run -d macos
+      - '{{.NIX}} flutter run -d macos'
 
   test:
     desc: Run all tests (includes read-only checks against your real brew)
     deps: [deps]
     cmds:
-      - flutter test {{.CLI_ARGS}}
+      - '{{.NIX}} flutter test {{.CLI_ARGS}}'
 
   analyze:
     desc: Static analysis
     deps: [deps]
     cmds:
-      - flutter analyze
+      - '{{.NIX}} flutter analyze'
 
   fmt:
     desc: Format all Dart code
     cmds:
-      - dart format lib test
+      - '{{.NIX}} dart format lib test'
 
   fmt:check:
     desc: Fail if any Dart code is unformatted
     cmds:
-      - dart format --output=none --set-exit-if-changed lib test
+      - '{{.NIX}} dart format --output=none --set-exit-if-changed lib test'
 
   check:
     desc: Formatting, analysis and tests — run before committing
@@ -50,6 +54,12 @@ tasks:
       - task: fmt:check
       - task: analyze
       - task: test
+
+  shell:
+    desc: A shell with Flutter, Task and CocoaPods from flake.nix
+    interactive: true
+    cmds:
+      - nix develop
 
   screenshot:
     desc: Build the web demo and screenshot it in a headless browser (needs Dagger and Docker)
@@ -61,7 +71,7 @@ tasks:
     desc: Build the release .app (needs full Xcode)
     deps: [deps]
     cmds:
-      - flutter build macos --release
+      - '{{.NIX}} flutter build macos --release'
       - echo "Built {{.APP}}"
 
   open:
@@ -80,9 +90,9 @@ tasks:
   doctor:
     desc: Check the Flutter/Xcode toolchain
     cmds:
-      - flutter doctor
+      - '{{.NIX}} flutter doctor'
 
   clean:
     desc: Remove build outputs
     cmds:
-      - flutter clean
+      - '{{.NIX}} flutter clean'

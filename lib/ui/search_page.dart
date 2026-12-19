@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../brew/models.dart';
 import 'common.dart';
 import 'package_details.dart';
+import 'tap_tree.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -56,6 +57,8 @@ class _SearchPageState extends State<SearchPage> {
               ),
               const SizedBox(width: 12),
               FilledButton(onPressed: _search, child: const Text('Search')),
+              const SizedBox(width: 12),
+              const GroupByTapToggle(),
             ],
           ),
         ),
@@ -81,40 +84,50 @@ class _SearchPageState extends State<SearchPage> {
                     if (results.isEmpty) {
                       return EmptyState('No matches for "$_query".');
                     }
+                    Widget tile(BuildContext context, SearchResult r) {
+                      final installed = state.installedPackage(
+                        r.name,
+                        r.kind,
+                      );
+                      return ListTile(
+                        leading: Icon(kindIcon(r.kind)),
+                        title: Row(
+                          children: [
+                            Text(r.name),
+                            Tag(r.kind.label),
+                            if (installed != null)
+                              Tag(
+                                'installed',
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                          ],
+                        ),
+                        trailing: installed != null
+                            ? null
+                            : OutlinedButton(
+                                onPressed: () => runTask(
+                                  context,
+                                  state.brew.install(r.name, r.kind),
+                                ),
+                                child: const Text('Install'),
+                              ),
+                        onTap: () =>
+                            showPackageDetails(context, r.name, r.kind),
+                      );
+                    }
+
+                    if (state.groupByTap) {
+                      return TapTree<SearchResult>(
+                        items: results,
+                        tapOf: (r) => tapOfName(r.name, r.kind),
+                        // Search results are few: show them all.
+                        expandAll: true,
+                        itemBuilder: tile,
+                      );
+                    }
                     return ListView.builder(
                       itemCount: results.length,
-                      itemBuilder: (context, i) {
-                        final r = results[i];
-                        final installed = state.installedPackage(
-                          r.name,
-                          r.kind,
-                        );
-                        return ListTile(
-                          leading: Icon(kindIcon(r.kind)),
-                          title: Row(
-                            children: [
-                              Text(r.name),
-                              Tag(r.kind.label),
-                              if (installed != null)
-                                Tag(
-                                  'installed',
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                            ],
-                          ),
-                          trailing: installed != null
-                              ? null
-                              : OutlinedButton(
-                                  onPressed: () => runTask(
-                                    context,
-                                    state.brew.install(r.name, r.kind),
-                                  ),
-                                  child: const Text('Install'),
-                                ),
-                          onTap: () =>
-                              showPackageDetails(context, r.name, r.kind),
-                        );
-                      },
+                      itemBuilder: (context, i) => tile(context, results[i]),
                     );
                   },
                 ),

@@ -17,6 +17,9 @@ class AppState extends ChangeNotifier {
 
   /// Also report casks that update themselves or have version :latest.
   bool greedy = false;
+
+  /// Show lists grouped under their taps (a tree) instead of flat.
+  bool groupByTap = false;
   bool loading = false;
   Object? error;
 
@@ -46,6 +49,11 @@ class AppState extends ChangeNotifier {
   Future<void> setGreedy(bool value) async {
     greedy = value;
     await refresh();
+  }
+
+  void setGroupByTap(bool value) {
+    groupByTap = value;
+    notifyListeners();
   }
 
   Tap? tap(String name) => taps.where((t) => t.name == name).firstOrNull;
