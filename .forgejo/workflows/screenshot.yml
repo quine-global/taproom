@@ -7,14 +7,7 @@ on:
     branches-ignore: [screenshots]
   workflow_dispatch:
 
-# The automatic token can't push, so the job asks Forgejo for a short-lived
-# token (a JWT) instead. An Authorized Integration on the forge (user
-# settings) accepts it from this workflow in quine-global/taproom and lets
-# it write to the repository. Its Audience identifies it; it isn't secret.
-enable-openid-connect: true
-
 env:
-  AUDIENCE: REPLACE-WITH-THE-AUTHORIZED-INTEGRATION-AUDIENCE
   DAGGER_VERSION: 0.20.6
 
 jobs:
@@ -44,15 +37,8 @@ jobs:
       - name: Show the screenshot
         run: |
           set -eu
-          jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-                  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" |
-                sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p')
-          [ -n "$jwt" ]
-          echo "::add-mask::$jwt"
-          server=$GITHUB_SERVER_URL
-          # Push with the JWT, not the checkout's token, which can't.
-          git config --local --unset-all "http.$server/.extraheader" || true
-          git config --local "http.$server/.extraheader" "Authorization: bearer $jwt"
+          # The checkout's automatic token may push to this repository (not
+          # from a fork's pull request, but this runs on pushes only).
           git config user.name 'Forgejo Actions'
           git config user.email 'actions@forge.in.quineglobal.com'
           if git fetch -q --depth=1 origin screenshots; then
@@ -70,8 +56,7 @@ jobs:
             git -C shots fetch -q --depth=1 origin screenshots
             git -C shots rebase -q FETCH_HEAD
           done
-          git config --local --unset-all "http.$server/.extraheader"
-          url="$server/$GITHUB_REPOSITORY/raw/branch/screenshots/$GITHUB_SHA.png"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/branch/screenshots/$GITHUB_SHA.png"
           {
             echo "### Homebrew Explorer at ${GITHUB_SHA::7}"
             echo
