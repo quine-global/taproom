@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taproom/brew/brew_client.dart';
-import 'package:taproom/brew/models.dart';
+import 'package:homebrew_explorer/brew/brew_client.dart';
+import 'package:homebrew_explorer/brew/models.dart';
 
 /// Records calls and answers each with a canned result chosen by [respond].
 class FakeRunner {

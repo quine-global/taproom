@@ -1,4 +1,4 @@
-# Taproom
+# Homebrew Explorer
 
 A Flutter desktop frontend for Homebrew: browse what's installed, see and
 apply upgrades, search formulae and casks, and explore your taps.

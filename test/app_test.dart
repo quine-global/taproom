@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taproom/brew/brew_client.dart';
-import 'package:taproom/main.dart';
-import 'package:taproom/state/app_state.dart';
+import 'package:homebrew_explorer/brew/brew_client.dart';
+import 'package:homebrew_explorer/main.dart';
+import 'package:homebrew_explorer/state/app_state.dart';
 
 void main() {
   testWidgets('shows installed packages and outdated badge', (tester) async {
@@ -62,7 +62,7 @@ void main() {
     );
     final state = AppState(client);
     await tester.binding.setSurfaceSize(const Size(1200, 800));
-    await tester.pumpWidget(TaproomApp(state: state));
+    await tester.pumpWidget(HomebrewExplorerApp(state: state));
     await tester.runAsync(state.refresh);
     await tester.pump();
 
