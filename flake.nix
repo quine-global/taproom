@@ -23,10 +23,10 @@
             pkgs.flutter
             pkgs.go-task
           ]
-          ++ pkgs.lib.optional pkgs.stdenv.isDarwin pkgs.cocoapods;
+          ++ pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.cocoapods;
           # Leave Xcode's own SDK and tools to xcodebuild: Nix's would
           # shadow them.
-          shellHook = pkgs.lib.optionalString pkgs.stdenv.isDarwin ''
+          shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
             unset DEVELOPER_DIR SDKROOT
             export PATH=$(echo "$PATH" | tr : '\n' | grep -v xcbuild | paste -sd: -)
           '';
