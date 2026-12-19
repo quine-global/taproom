@@ -1,0 +1,79 @@
+# Builds the web demo, opens it in a headless browser and shows a
+# screenshot in the run's summary (ci/screenshot.dagger does the work).
+name: Screenshot
+
+on:
+  push:
+    branches-ignore: [screenshots]
+  workflow_dispatch:
+
+# The automatic token can't push, so the job asks Forgejo for a short-lived
+# token (a JWT) instead. An Authorized Integration on the forge (user
+# settings) accepts it from this workflow in quine-global/taproom and lets
+# it write to the repository. Its Audience identifies it; it isn't secret.
+enable-openid-connect: true
+
+env:
+  AUDIENCE: REPLACE-WITH-THE-AUTHORIZED-INTEGRATION-AUDIENCE
+  DAGGER_VERSION: 0.20.6
+
+jobs:
+  screenshot:
+    # Flutter's Linux SDK is x86-64 only. This runner has Podman, which
+    # Dagger runs its engine in (there's no Docker).
+    runs-on: runner-x86-linux
+    steps:
+      - uses: https://forge.in.quineglobal.com/quine-global/mirror-actions-checkout@v4
+
+      - name: Install Dagger
+        run: |
+          dir=/var/cache/dagger-cli/$DAGGER_VERSION
+          if [ ! -x "$dir/dagger" ]; then
+            mkdir -p "$dir"
+            curl -fsSL https://dl.dagger.io/dagger/install.sh |
+              BIN_DIR="$dir" DAGGER_VERSION="$DAGGER_VERSION" sh
+          fi
+          echo "$dir" >> "$FORGEJO_PATH"
+          "$dir/dagger" version
+
+      - name: Build, launch and take a screenshot
+        run: dagger ci/screenshot.dagger
+
+      # A job summary can't hold an image itself, only link one, so keep
+      # it on a branch of its own (nothing else is ever on it).
+      - name: Show the screenshot
+        run: |
+          set -eu
+          jwt=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" |
+                sed -n 's/.*"value" *: *"\([^"]*\)".*/\1/p')
+          [ -n "$jwt" ]
+          echo "::add-mask::$jwt"
+          server=$FORGEJO_SERVER_URL
+          # Push with the JWT, not the checkout's token, which can't.
+          git config --local --unset-all "http.$server/.extraheader" || true
+          git config --local "http.$server/.extraheader" "Authorization: bearer $jwt"
+          git config user.name 'Forgejo Actions'
+          git config user.email 'actions@forge.in.quineglobal.com'
+          if git fetch -q --depth=1 origin screenshots; then
+            git worktree add -q shots FETCH_HEAD
+          else
+            git worktree add -q --orphan -b screenshots shots
+          fi
+          cp build/screenshot.png "shots/$FORGEJO_SHA.png"
+          git -C shots add "$FORGEJO_SHA.png"
+          git -C shots commit -q -m "Screenshot of $FORGEJO_SHA"
+          # Runs on other branches may push at the same time: retry on top.
+          for try in 1 2 3 4 5; do
+            git -C shots push -q origin HEAD:refs/heads/screenshots && break
+            [ "$try" = 5 ] && exit 1
+            git -C shots fetch -q --depth=1 origin screenshots
+            git -C shots rebase -q FETCH_HEAD
+          done
+          git config --local --unset-all "http.$server/.extraheader"
+          url="$server/$FORGEJO_REPOSITORY/raw/branch/screenshots/$FORGEJO_SHA.png"
+          {
+            echo "### Homebrew Explorer at ${FORGEJO_SHA::7}"
+            echo
+            echo "![Homebrew Explorer web demo]($url)"
+          } >> "$FORGEJO_STEP_SUMMARY"
