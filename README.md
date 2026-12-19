@@ -22,7 +22,9 @@ then tries again.
 ## Develop
 
 Tasks are defined in `Taskfile.yml` ([go-task](https://taskfile.dev),
-`brew install go-task`); run `task` to list them.
+`brew install go-task`); run `task` to list them. Without Flutter on your
+PATH they take it from the Nix flake's dev shell (`flake.nix`; the first
+run downloads it); `task shell` opens that shell.
 
     task run     # debug build; needs full Xcode, not just the Command Line Tools
     task check   # format check + analyze + tests (tests include read-only
