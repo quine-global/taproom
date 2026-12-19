@@ -1,0 +1,74 @@
+# Builds the web demo, opens it in a headless browser and shows a
+# screenshot in the run's summary (ci/screenshot.dagger does the work).
+name: Screenshot
+
+on:
+  push:
+    branches-ignore: [screenshots]
+  workflow_dispatch:
+
+env:
+  DAGGER_VERSION: 0.20.6
+
+jobs:
+  screenshot:
+    # Flutter's Linux SDK is x86-64 only. This runner has Podman, which
+    # Dagger runs its engine in (there's no Docker).
+    runs-on: runner-x86-linux
+    steps:
+      - uses: https://forge.in.quineglobal.com/quine-global/mirror-actions-checkout@v4
+
+      - name: Install Dagger
+        run: |
+          dir=/var/cache/dagger-cli/$DAGGER_VERSION
+          if [ ! -x "$dir/dagger" ]; then
+            mkdir -p "$dir"
+            curl -fsSL https://dl.dagger.io/dagger/install.sh |
+              BIN_DIR="$dir" DAGGER_VERSION="$DAGGER_VERSION" sh
+          fi
+          echo "$dir" >> "$GITHUB_PATH"
+          "$dir/dagger" version
+
+      # The runner kills what a job leaves running, the Dagger engine too,
+      # but Podman still lists it as running and Dagger would try to use
+      # it. So each run starts its own engine and removes it afterwards;
+      # the build cache is in a volume and stays.
+      - name: Build, launch and take a screenshot
+        run: |
+          podman rm -f "dagger-engine-v$DAGGER_VERSION" >/dev/null 2>&1 || true
+          dagger ci/screenshot.dagger
+
+      # A job summary can't hold an image itself, only link one, so keep
+      # it on a branch of its own (nothing else is ever on it).
+      - name: Show the screenshot
+        run: |
+          set -eu
+          # The checkout's automatic token may push to this repository (not
+          # from a fork's pull request, but this runs on pushes only).
+          git config user.name 'Forgejo Actions'
+          git config user.email 'actions@forge.in.quineglobal.com'
+          if git fetch -q --depth=1 origin screenshots; then
+            git worktree add -q shots FETCH_HEAD
+          else
+            git worktree add -q --orphan -b screenshots shots
+          fi
+          cp build/screenshot.png "shots/$GITHUB_SHA.png"
+          git -C shots add "$GITHUB_SHA.png"
+          git -C shots commit -q -m "Screenshot of $GITHUB_SHA"
+          # Runs on other branches may push at the same time: retry on top.
+          for try in 1 2 3 4 5; do
+            git -C shots push -q origin HEAD:refs/heads/screenshots && break
+            [ "$try" = 5 ] && exit 1
+            git -C shots fetch -q --depth=1 origin screenshots
+            git -C shots rebase -q FETCH_HEAD
+          done
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/raw/branch/screenshots/$GITHUB_SHA.png"
+          {
+            echo "### Homebrew Explorer at ${GITHUB_SHA::7}"
+            echo
+            echo "![Homebrew Explorer web demo]($url)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Stop the Dagger engine
+        if: always()
+        run: podman rm -f "dagger-engine-v$DAGGER_VERSION" >/dev/null 2>&1 || true

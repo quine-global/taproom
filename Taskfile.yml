@@ -51,6 +51,12 @@ tasks:
       - task: analyze
       - task: test
 
+  screenshot:
+    desc: Build the web demo and screenshot it in a headless browser (needs Dagger and Docker)
+    cmds:
+      - dagger ci/screenshot.dagger
+      - echo "Wrote build/screenshot.png"
+
   build:
     desc: Build the release .app (needs full Xcode)
     deps: [deps]
