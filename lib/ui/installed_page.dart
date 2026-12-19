@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../brew/models.dart';
 import 'common.dart';
 import 'package_details.dart';
+import 'tap_tree.dart';
 
 class InstalledPage extends StatefulWidget {
   const InstalledPage({super.key});
@@ -68,6 +69,8 @@ class _InstalledPageState extends State<InstalledPage> {
                 selected: _requestedOnly,
                 onSelected: (v) => setState(() => _requestedOnly = v),
               ),
+              const SizedBox(width: 12),
+              const GroupByTapToggle(),
             ],
           ),
         ),
@@ -82,6 +85,13 @@ class _InstalledPageState extends State<InstalledPage> {
           child: packages.isEmpty
               ? EmptyState(
                   state.loading ? 'Loading…' : 'Nothing installed matches.',
+                )
+              : state.groupByTap
+              ? TapTree<Package>(
+                  items: packages,
+                  tapOf: (p) => p.tap ?? tapOfName(p.fullName, p.kind),
+                  expandAll: q.isNotEmpty,
+                  itemBuilder: (context, p) => PackageTile(package: p),
                 )
               : ListView.builder(
                   itemCount: packages.length,

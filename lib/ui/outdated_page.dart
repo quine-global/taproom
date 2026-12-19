@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../brew/models.dart';
 import 'common.dart';
 import 'package_details.dart';
+import 'tap_tree.dart';
 
 class OutdatedPage extends StatelessWidget {
   const OutdatedPage({super.key});
@@ -33,6 +35,8 @@ class OutdatedPage extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
+            const GroupByTapToggle(),
+            const SizedBox(width: 8),
             FilledButton.icon(
               icon: const Icon(Icons.upgrade),
               label: Text('Upgrade all ($upgradable)'),
@@ -54,8 +58,38 @@ class OutdatedPage extends StatelessWidget {
                 )
               : ListView(
                   children: [
-                    for (final e in state.outdated)
-                      ListTile(
+                    if (state.groupByTap)
+                      TapTree<OutdatedEntry>(
+                        items: state.outdated,
+                        tapOf: (e) =>
+                            state.installedPackage(e.name, e.kind)?.tap ??
+                            tapOfName(e.name, e.kind),
+                        // Few, and each needs a look: show them all.
+                        expandAll: true,
+                        shrinkWrap: true,
+                        itemBuilder: (context, e) => _tile(context, e),
+                      )
+                    else
+                      for (final e in state.outdated) _tile(context, e),
+                    if (state.outdated.any((e) => e.pinned))
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          'Pinned formulae are skipped by upgrades; unpin them '
+                          'from their details to upgrade.',
+                          style: TextStyle(color: scheme.outline),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tile(BuildContext context, OutdatedEntry e) {
+    final state = AppScope.read(context);
+    return ListTile(
                         leading: Icon(kindIcon(e.kind)),
                         title: Row(
                           children: [
@@ -85,20 +119,6 @@ class OutdatedPage extends StatelessWidget {
                         ),
                         onTap: () =>
                             showPackageDetails(context, e.name, e.kind),
-                      ),
-                    if (state.outdated.any((e) => e.pinned))
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Pinned formulae are skipped by upgrades; unpin them '
-                          'from their details to upgrade.',
-                          style: TextStyle(color: scheme.outline),
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-      ],
-    );
+                      );
   }
 }
